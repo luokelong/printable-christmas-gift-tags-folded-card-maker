@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Download, Lock } from 'lucide-react';
+import { Download, Lock } from 'lucide-react';
 import { WorkspaceLayout } from './components/WorkspaceLayout';
 import { HolidayPrintCanvas, THEME_OPTIONS } from './components/HolidayPrintCanvas';
 import type {
@@ -36,6 +36,11 @@ const FORM_STORAGE_KEY = buildStorageKey(TOOL_SLUG, 1);
 const SHEET_PAGE_COUNT = 1;
 const TAG_COUNT = 8;
 
+const MAX_GREETING_LENGTH = 28;
+const MAX_TO_LENGTH = 28;
+const MAX_FROM_LENGTH = 18;
+const MAX_TAG_TO_LENGTH = 16;
+
 const EMPTY_TAG_NAMES = Array.from({ length: TAG_COUNT }, () => '');
 
 const DEFAULT_FORM_STATE: HolidayFormState = {
@@ -60,16 +65,20 @@ function sanitizeFormState(
       ? raw.mode
       : defaults.mode;
   const greeting =
-    typeof raw.greeting === 'string' ? raw.greeting.slice(0, 48) : defaults.greeting;
+    typeof raw.greeting === 'string'
+      ? raw.greeting.slice(0, MAX_GREETING_LENGTH)
+      : defaults.greeting;
   const toName =
-    typeof raw.toName === 'string' ? raw.toName.slice(0, 36) : defaults.toName;
+    typeof raw.toName === 'string' ? raw.toName.slice(0, MAX_TO_LENGTH) : defaults.toName;
   const fromName =
-    typeof raw.fromName === 'string' ? raw.fromName.slice(0, 36) : defaults.fromName;
+    typeof raw.fromName === 'string'
+      ? raw.fromName.slice(0, MAX_FROM_LENGTH)
+      : defaults.fromName;
 
   const rawTags = Array.isArray(raw.tagToNames) ? raw.tagToNames : [];
   const tagToNames = Array.from({ length: TAG_COUNT }, (_, idx) => {
     const val = rawTags[idx];
-    return typeof val === 'string' ? val.slice(0, 28) : '';
+    return typeof val === 'string' ? val.slice(0, MAX_TAG_TO_LENGTH) : '';
   });
 
   const showGuides =
@@ -136,7 +145,7 @@ export default function App() {
           return prev;
         }
         const nextTags = [...prev.tagToNames];
-        nextTags[index] = value.slice(0, 28);
+        nextTags[index] = value.slice(0, MAX_TAG_TO_LENGTH);
         return { ...prev, tagToNames: nextTags };
       });
     },
@@ -147,7 +156,6 @@ export default function App() {
     setFormState((prev) => ({ ...prev, tagToNames: [...EMPTY_TAG_NAMES] }));
   }, [setFormState]);
 
-  const [perTagOpen, setPerTagOpen] = useState(false);
   const [hostContext, setHostContext] = useState<HostContext>(DEFAULT_HOST_CONTEXT);
   const showDevTierToggle = useMemo(
     () => import.meta.env.DEV && isStandaloneWindow(),
@@ -205,7 +213,6 @@ export default function App() {
       ...DEFAULT_FORM_STATE,
       tagToNames: [...EMPTY_TAG_NAMES],
     });
-    setPerTagOpen(false);
     showToast({
       tone: 'info',
       title: 'Workspace reset',
@@ -409,44 +416,46 @@ export default function App() {
               Greeting Message
             </label>
             <span className="text-[11px] text-slate-400 font-mono font-tabular">
-              {greeting.length}/48
+              {greeting.length}/{MAX_GREETING_LENGTH}
             </span>
           </div>
           <input
             id="greeting-message"
             type="text"
             value={greeting}
-            maxLength={48}
-            onChange={(e) => updateFormField('greeting', e.target.value)}
+            maxLength={MAX_GREETING_LENGTH}
+            onChange={(e) =>
+              updateFormField('greeting', e.target.value.slice(0, MAX_GREETING_LENGTH))
+            }
             placeholder="Merry Christmas"
             className="w-full min-w-0 min-h-[40px] px-3 py-2 text-base lg:text-sm text-slate-900 bg-slate-50/70 border border-slate-300 rounded-xl placeholder:text-slate-400 hover:border-slate-400 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-colors"
           />
         </div>
 
-        {/* To Name */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor="to-name" className="text-xs font-medium text-slate-700">
-              To Name
-            </label>
-            <span className="text-[11px] text-slate-400 font-mono font-tabular">
-              {toName.length}/36
-            </span>
+        {/* To Name (Half-Fold Card Mode Only) */}
+        {mode === 'folded-card' ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="to-name" className="text-xs font-medium text-slate-700">
+                To Name
+              </label>
+              <span className="text-[11px] text-slate-400 font-mono font-tabular">
+                {toName.length}/{MAX_TO_LENGTH}
+              </span>
+            </div>
+            <input
+              id="to-name"
+              type="text"
+              value={toName}
+              maxLength={MAX_TO_LENGTH}
+              onChange={(e) =>
+                updateFormField('toName', e.target.value.slice(0, MAX_TO_LENGTH))
+              }
+              placeholder="Optional (e.g. Sarah & Tom)"
+              className="w-full min-w-0 min-h-[40px] px-3 py-2 text-base lg:text-sm text-slate-900 bg-slate-50/70 border border-slate-300 rounded-xl placeholder:text-slate-400 hover:border-slate-400 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-colors"
+            />
           </div>
-          <input
-            id="to-name"
-            type="text"
-            value={toName}
-            maxLength={36}
-            onChange={(e) => updateFormField('toName', e.target.value)}
-            placeholder={
-              mode === 'gift-tags'
-                ? 'Leave blank for write-in lines'
-                : 'Optional (e.g. Sarah & Tom)'
-            }
-            className="w-full min-w-0 min-h-[40px] px-3 py-2 text-base lg:text-sm text-slate-900 bg-slate-50/70 border border-slate-300 rounded-xl placeholder:text-slate-400 hover:border-slate-400 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-colors"
-          />
-        </div>
+        ) : null}
 
         {/* From Name */}
         <div className="space-y-1.5">
@@ -455,84 +464,75 @@ export default function App() {
               From Name
             </label>
             <span className="text-[11px] text-slate-400 font-mono font-tabular">
-              {fromName.length}/36
+              {fromName.length}/{MAX_FROM_LENGTH}
             </span>
           </div>
           <input
             id="from-name"
             type="text"
             value={fromName}
-            maxLength={36}
-            onChange={(e) => updateFormField('fromName', e.target.value)}
+            maxLength={MAX_FROM_LENGTH}
+            onChange={(e) =>
+              updateFormField('fromName', e.target.value.slice(0, MAX_FROM_LENGTH))
+            }
             placeholder="The Miller Family"
             className="w-full min-w-0 min-h-[40px] px-3 py-2 text-base lg:text-sm text-slate-900 bg-slate-50/70 border border-slate-300 rounded-xl placeholder:text-slate-400 hover:border-slate-400 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-colors"
           />
         </div>
 
-        {/* Optional Per-Tag "To" Overrides (8-Up Gift Tags Mode Only) */}
+        {/* Individual "To" Names (8-Up Gift Tags Mode — Directly Expanded) */}
         {mode === 'gift-tags' ? (
-          <div className="border border-slate-200 rounded-xl bg-slate-50/60 overflow-hidden">
-            <button
-              type="button"
-              aria-expanded={perTagOpen}
-              onClick={() => setPerTagOpen((open) => !open)}
-              className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-100/70 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-slate-900"
-            >
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <span className="text-xs font-medium text-slate-800 block">
+                <span className="text-xs font-medium text-slate-700 block">
                   Customize Individual &ldquo;To&rdquo; Names
                 </span>
                 <span className="text-[11px] text-slate-500 font-tabular block mt-0.5">
                   {customTagCount > 0
-                    ? `${customTagCount} of 8 tags customized · others inherit shared To`
-                    : 'Optional · override any of the 8 tags individually'}
+                    ? `${customTagCount} of 8 filled · blank tags print write-in lines`
+                    : 'Leave blank for handwritten write-in lines'}
                 </span>
               </div>
-              <ChevronDown
-                className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
-                  perTagOpen ? 'rotate-180' : ''
-                }`}
-                aria-hidden="true"
-              />
-            </button>
+              {customTagCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={clearCustomTagNames}
+                  className="text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-slate-900 rounded px-1 py-0.5"
+                >
+                  Clear all
+                </button>
+              ) : null}
+            </div>
 
-            {perTagOpen ? (
-              <div className="px-3 pb-3 pt-2 border-t border-slate-200/80 bg-white space-y-2.5">
-                <div className="grid grid-cols-2 gap-2">
-                  {tagToNames.map((tagName, idx) => (
-                    <div key={idx} className="space-y-1 min-w-0">
+            <div className="p-3 border border-slate-200 rounded-xl bg-slate-50/50">
+              <div className="grid grid-cols-2 gap-2">
+                {tagToNames.map((tagName, idx) => (
+                  <div key={idx} className="space-y-1 min-w-0">
+                    <div className="flex items-center justify-between gap-1">
                       <label
                         htmlFor={`tag-to-${idx + 1}`}
-                        className="text-[11px] font-medium text-slate-500 font-tabular block"
+                        className="text-[11px] font-medium text-slate-500 font-tabular"
                       >
                         Tag {idx + 1}
                       </label>
-                      <input
-                        id={`tag-to-${idx + 1}`}
-                        type="text"
-                        value={tagName}
-                        maxLength={28}
-                        onChange={(e) => updateTagToName(idx, e.target.value)}
-                        placeholder={toName.trim() || 'Write-in'}
-                        className="w-full min-w-0 min-h-[36px] px-2.5 py-1.5 text-base lg:text-sm text-slate-900 bg-slate-50/70 border border-slate-300 rounded-lg placeholder:text-slate-400 hover:border-slate-400 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-colors"
-                      />
+                      <span className="text-[10px] text-slate-400 font-mono font-tabular">
+                        {tagName.length}/{MAX_TAG_TO_LENGTH}
+                      </span>
                     </div>
-                  ))}
-                </div>
-
-                {customTagCount > 0 ? (
-                  <div className="flex justify-end pt-0.5">
-                    <button
-                      type="button"
-                      onClick={clearCustomTagNames}
-                      className="text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-slate-900 rounded px-1 py-0.5"
-                    >
-                      Clear custom names
-                    </button>
+                    <input
+                      id={`tag-to-${idx + 1}`}
+                      type="text"
+                      value={tagName}
+                      maxLength={MAX_TAG_TO_LENGTH}
+                      onChange={(e) => updateTagToName(idx, e.target.value)}
+                      placeholder="Write-in"
+                      className="w-full min-w-0 min-h-[36px] px-2.5 py-1.5 text-base lg:text-sm text-slate-900 bg-white border border-slate-300 rounded-lg placeholder:text-slate-400 hover:border-slate-400 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-colors"
+                    />
                   </div>
-                ) : null}
+                ))}
               </div>
-            ) : null}
+            </div>
           </div>
         ) : null}
 

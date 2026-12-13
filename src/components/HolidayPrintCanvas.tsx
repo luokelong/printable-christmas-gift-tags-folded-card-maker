@@ -47,44 +47,63 @@ export const THEME_OPTIONS: ThemeOption[] = [
 // Assorted 4-motif distribution across 2×4 grid (2 of each motif, zero adjacent repeats)
 const TAG_MOTIF_ORDER = [0, 1, 2, 3, 1, 0, 3, 2] as const;
 
-function clampText(text: string, maxChars: number): string {
-  const cleaned = text.trim();
-  if (cleaned.length <= maxChars) {
-    return cleaned;
-  }
-  return `${cleaned.slice(0, maxChars - 1).trimEnd()}…`;
-}
-
-function wrapLines(text: string, maxCharsPerLine: number, maxLines: number): string[] {
+/**
+ * Splits text cleanly into 1 or 2 balanced lines without ellipsis truncation.
+ * If text exceeds singleLineMax, breaks at the space nearest the midpoint
+ * (or splits cleanly at midpoint for unbroken strings).
+ */
+function splitBalancedLines(text: string, singleLineMax: number): string[] {
   const cleaned = text.trim().replace(/\s+/g, ' ');
   if (!cleaned) {
     return [];
   }
-  const words = cleaned.split(' ');
-  const lines: string[] = [];
-  let current = '';
+  if (cleaned.length <= singleLineMax) {
+    return [cleaned];
+  }
 
-  for (let i = 0; i < words.length; i += 1) {
-    const word = words[i];
-    const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length <= maxCharsPerLine) {
-      current = candidate;
-    } else {
-      if (current) {
-        lines.push(current);
-        if (lines.length === maxLines - 1) {
-          const remaining = words.slice(i).join(' ');
-          lines.push(clampText(remaining, maxCharsPerLine));
-          return lines;
-        }
+  const mid = cleaned.length / 2;
+  let bestSpaceIdx = -1;
+  let bestDist = Infinity;
+
+  for (let i = 1; i < cleaned.length - 1; i += 1) {
+    if (cleaned[i] === ' ') {
+      const dist = Math.abs(i - mid);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestSpaceIdx = i;
       }
-      current = word.length > maxCharsPerLine ? clampText(word, maxCharsPerLine) : word;
     }
   }
-  if (current) {
-    lines.push(current);
+
+  if (bestSpaceIdx !== -1) {
+    return [cleaned.slice(0, bestSpaceIdx), cleaned.slice(bestSpaceIdx + 1)];
   }
-  return lines.slice(0, maxLines);
+
+  const hardSplit = Math.ceil(cleaned.length / 2);
+  return [cleaned.slice(0, hardSplit), cleaned.slice(hardSplit)];
+}
+
+function getTagGreetingFontSize(lines: string[], isA4: boolean): number {
+  const longest = lines.reduce((max, line) => Math.max(max, line.length), 0);
+  if (lines.length === 1) {
+    if (longest <= 12) return 13.5;
+    if (longest <= 14) return isA4 ? 12 : 12.5;
+    return isA4 ? 11 : 11.5;
+  }
+  if (longest <= 13) return 11.5;
+  if (longest <= 16) return isA4 ? 10 : 10.5;
+  if (longest <= 19) return isA4 ? 9 : 9.5;
+  return 8.5;
+}
+
+function getCardGreetingFontSize(lines: string[]): number {
+  const longest = lines.reduce((max, line) => Math.max(max, line.length), 0);
+  if (lines.length === 1) {
+    if (longest <= 16) return 28;
+    return 24;
+  }
+  if (longest <= 16) return 24;
+  return 21;
 }
 
 /**
@@ -159,9 +178,10 @@ export function HolidayPrintCanvas({
   const centerX = widthPt / 2;
   const midY = heightPt / 2;
 
-  const effectiveGreeting = greeting.trim() || 'Merry Christmas';
-  const cleanTo = toName.trim();
-  const cleanFrom = fromName.trim();
+  const effectiveGreeting = (greeting.trim() || 'Merry Christmas').slice(0, 28);
+  const cleanTo = toName.trim().slice(0, 28);
+  const cleanFrom = fromName.trim().slice(0, 18);
+  const isA4 = paper.id === 'a4';
 
   const aspectClass =
     paper.id === 'a4' ? 'aspect-[595.28/841.89]' : 'aspect-[612/792]';
@@ -179,13 +199,8 @@ export function HolidayPrintCanvas({
   const innerTagPts = buildTagPolygonPoints(tagW, tagH, leftChamfer, rightChamfer, 6.5);
   const innerGoldTagPts = buildTagPolygonPoints(tagW, tagH, leftChamfer, rightChamfer, 9.5);
 
-  const tagGreetingLines = wrapLines(effectiveGreeting, 16, 2);
-  const tagGreetingFontSize =
-    tagGreetingLines.length === 1
-      ? tagGreetingLines[0].length > 13
-        ? 12.5
-        : 14
-      : 11.5;
+  const tagGreetingLines = splitBalancedLines(effectiveGreeting, 16);
+  const tagGreetingFontSize = getTagGreetingFontSize(tagGreetingLines, isA4);
 
   /* -------------------------- Half-Fold Card Geometry ------------------------- */
   const foldPad = 24;
@@ -195,13 +210,8 @@ export function HolidayPrintCanvas({
   const frontY = midY + foldPad;
   const backY = foldPad; // inside 180-deg rotated top half -> maps cleanly to [36, midY - 24]
 
-  const cardGreetingLines = wrapLines(effectiveGreeting, 24, 2);
-  const cardGreetingFontSize =
-    cardGreetingLines.length === 1
-      ? cardGreetingLines[0].length > 18
-        ? 23
-        : 28
-      : 22;
+  const cardGreetingLines = splitBalancedLines(effectiveGreeting, 20);
+  const cardGreetingFontSize = getCardGreetingFontSize(cardGreetingLines);
 
   const svgAriaLabel =
     mode === 'gift-tags'
@@ -235,8 +245,7 @@ export function HolidayPrintCanvas({
               const tx = innerX + col * (tagW + colGap);
               const ty = innerY + row * (tagH + rowGap);
 
-              const perTagOverride = (tagToNames[tagIndex] ?? '').trim();
-              const resolvedTo = perTagOverride || cleanTo;
+              const resolvedTo = (tagToNames[tagIndex] ?? '').trim().slice(0, 16);
 
               const holeX = 20;
               const holeY = tagH / 2;
@@ -244,12 +253,16 @@ export function HolidayPrintCanvas({
               const motifY = tagH / 2;
               const dividerX = 110;
               const textX = 122;
-              const textRight = tagW - 16;
+              const textRight = tagW - 14;
+              const toLineStart = textX + 17;
+              const fromLineStart = textX + 26;
 
               const greetingBaseY =
                 tagGreetingLines.length === 1 ? tagH * 0.34 : tagH * 0.27;
               const toY = tagH * 0.62;
               const fromY = tagH * 0.80;
+              const tagToFontSize = resolvedTo.length > 13 ? 8.5 : 9.5;
+              const tagFromFontSize = cleanFrom.length > 14 ? 8 : 9;
 
               return (
                 <g key={tagIndex} transform={`translate(${tx.toFixed(2)}, ${ty.toFixed(2)})`}>
@@ -268,7 +281,14 @@ export function HolidayPrintCanvas({
                   ) : null}
 
                   {/* Inner theme frame */}
-                  {themeId === 'classic-holiday' || themeId === 'evergreen-botanical' ? (
+                  {themeId === 'ink-saver' ? (
+                    <polygon
+                      points={innerTagPts}
+                      fill="none"
+                      stroke={palette.frameOuter}
+                      strokeWidth={0.8}
+                    />
+                  ) : (
                     <>
                       <polygon
                         points={innerTagPts}
@@ -279,25 +299,10 @@ export function HolidayPrintCanvas({
                       <polygon
                         points={innerGoldTagPts}
                         fill="none"
-                        stroke={palette.frameInner ?? '#84A98C'}
+                        stroke={palette.frameInner ?? palette.ruleStroke}
                         strokeWidth={0.55}
                       />
                     </>
-                  ) : themeId === 'cozy-gingerbread' ? (
-                    <polygon
-                      points={innerTagPts}
-                      fill="none"
-                      stroke={palette.frameOuter}
-                      strokeWidth={0.9}
-                      strokeDasharray="2.5 2.5"
-                    />
-                  ) : (
-                    <polygon
-                      points={innerTagPts}
-                      fill="none"
-                      stroke={palette.frameOuter}
-                      strokeWidth={0.8}
-                    />
                   )}
 
                   {/* Optional hole-punch circle & reinforcement ring */}
@@ -367,15 +372,15 @@ export function HolidayPrintCanvas({
                     y={toY}
                     fill={palette.mutedInk}
                     fontFamily={palette.metaFont}
-                    fontSize={7.5}
+                    fontSize={7}
                     fontWeight={700}
-                    letterSpacing={0.6}
+                    letterSpacing={0.5}
                     dominantBaseline="alphabetic"
                   >
                     TO
                   </text>
                   <line
-                    x1={textX + 18}
+                    x1={toLineStart}
                     y1={toY + 1.5}
                     x2={textRight}
                     y2={toY + 1.5}
@@ -384,15 +389,16 @@ export function HolidayPrintCanvas({
                   />
                   {resolvedTo ? (
                     <text
-                      x={textX + 22}
+                      x={(toLineStart + textRight) / 2}
                       y={toY - 1.5}
                       fill={palette.primaryInk}
                       fontFamily={palette.bodyFont}
-                      fontSize={9.5}
+                      fontSize={tagToFontSize}
                       fontWeight={600}
+                      textAnchor="middle"
                       dominantBaseline="alphabetic"
                     >
-                      {clampText(resolvedTo, 18)}
+                      {resolvedTo}
                     </text>
                   ) : null}
 
@@ -402,15 +408,15 @@ export function HolidayPrintCanvas({
                     y={fromY}
                     fill={palette.mutedInk}
                     fontFamily={palette.metaFont}
-                    fontSize={7.5}
+                    fontSize={7}
                     fontWeight={700}
-                    letterSpacing={0.6}
+                    letterSpacing={0.5}
                     dominantBaseline="alphabetic"
                   >
                     FROM
                   </text>
                   <line
-                    x1={textX + 29}
+                    x1={fromLineStart}
                     y1={fromY + 1.5}
                     x2={textRight}
                     y2={fromY + 1.5}
@@ -419,15 +425,16 @@ export function HolidayPrintCanvas({
                   />
                   {cleanFrom ? (
                     <text
-                      x={textX + 33}
+                      x={(fromLineStart + textRight) / 2}
                       y={fromY - 1.5}
                       fill={palette.secondaryInk}
                       fontFamily={palette.bodyFont}
-                      fontSize={9}
+                      fontSize={tagFromFontSize}
                       fontWeight={400}
+                      textAnchor="middle"
                       dominantBaseline="alphabetic"
                     >
-                      {clampText(cleanFrom, 16)}
+                      {cleanFrom}
                     </text>
                   ) : null}
                 </g>
@@ -598,7 +605,7 @@ export function HolidayPrintCanvas({
                 textAnchor="middle"
                 dominantBaseline="alphabetic"
               >
-                {cleanFrom ? `From ${clampText(cleanFrom, 32)}` : 'Holiday Stationery Edition'}
+                {cleanFrom ? `From ${cleanFrom}` : 'Holiday Stationery Edition'}
               </text>
 
               {/* Conditional Free-Tier Centered Footer Watermark on Back Panel */}
@@ -767,7 +774,7 @@ export function HolidayPrintCanvas({
                       textAnchor="middle"
                       dominantBaseline="alphabetic"
                     >
-                      {`For ${clampText(cleanTo, 34)}`}
+                      {`For ${cleanTo}`}
                     </text>
                   ) : null}
                   {cleanFrom ? (
@@ -781,7 +788,7 @@ export function HolidayPrintCanvas({
                       textAnchor="middle"
                       dominantBaseline="alphabetic"
                     >
-                      {`With warm wishes, ${clampText(cleanFrom, 34)}`}
+                      {`With warm wishes, ${cleanFrom}`}
                     </text>
                   ) : null}
                 </g>
