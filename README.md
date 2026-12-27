@@ -1,3 +1,4 @@
+> This project is a branch tool of **[Print-Ready Tools: Turn Any Idea Into a Form-based Vector PDF Generator](https://printreadytool.com/)**. Visit [https://printreadytool.com/](https://printreadytool.com/) to explore more Form-based and Vector-based PDF Generators.
 # Printable Christmas Gift Tags & Folded Card Maker
 
 Create crisp, cardstock-ready Christmas gift tags and folded holiday greeting cards right in your browser—no design software required. **Printable Christmas Gift Tags & Folded Card Maker** lets you switch instantly between an **8-Up Gift Tags Sheet** and a **Half-Fold Greeting Card**, personalize your greeting and recipient names, toggle printable hole-punch and cut/fold lines, choose from four curated holiday print themes, and download a 100% vector PDF sized for US Letter or A4 paper.
